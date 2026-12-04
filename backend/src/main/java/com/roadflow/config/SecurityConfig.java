@@ -60,7 +60,7 @@ public class SecurityConfig {
         // another project already on 3000. Restricting to two fixed ports
         // caused the browser preflight to /api/auth/login to return 403
         // on localhost:4000 while curl/PowerShell (no CORS) worked fine.
-        config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*", "https://*.up.railway.app"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
