@@ -1,0 +1,122 @@
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+
+NAVY="#14243A"; TEAL="#14B8A6"; BG="#F7F8FA"; INK="#1F2937"; MUT="#6B7280"; LINE="#CBD5E1"
+
+def box(ax,x,y_top,w,rows,title,fc="white",tc=NAVY,fs=8.2):
+    # y_top = top edge; height derived from rows
+    h = 0.55 + 0.30*len(rows) + 0.12
+    y = y_top - h
+    ax.add_patch(FancyBboxPatch((x,y),w,h,boxstyle="round,pad=0.02,rounding_size=0.06",fc=fc,ec=LINE,lw=1.2))
+    ax.add_patch(FancyBboxPatch((x,y_top-0.42),w,0.42,boxstyle="round,pad=0.02,rounding_size=0.06",fc=tc,ec=tc,lw=0))
+    ax.text(x+w/2,y_top-0.21,title,ha="center",va="center",color="white",fontsize=9.5,weight="bold")
+    for i,r in enumerate(rows):
+        ax.text(x+0.12,y_top-0.72-i*0.30,r,ha="left",va="center",color=INK,fontsize=fs,family="DejaVu Sans Mono")
+    return y  # bottom edge
+
+def arrow(ax,p1,p2,label="",color=MUT,ly=0.16):
+    ax.add_patch(FancyArrowPatch(p1,p2,arrowstyle="-|>",mutation_scale=11,color=color,lw=1.3,shrinkA=2,shrinkB=2))
+    if label:
+        mx,my=(p1[0]+p2[0])/2,(p1[1]+p2[1])/2
+        ax.text(mx,my+ly,label,ha="center",va="bottom",fontsize=7.5,color=color,style="italic")
+
+# ---------- ER ----------
+fig,ax=plt.subplots(figsize=(16,12.5))
+ax.set_xlim(0,16); ax.set_ylim(0,12.5); ax.axis("off")
+fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+ax.text(8,12.2,"RoadFlow — Entity-Relationship Diagram  (PostgreSQL, Flyway V1)",ha="center",va="center",fontsize=15,weight="bold",color=NAVY)
+ax.text(8,11.85,"Chainage stored as integer metres; display format km+m (12+300 = 12300 m). 10 tables.",ha="center",va="center",fontsize=9.5,color=MUT)
+
+b_users = box(ax,0.3,11.5,4.6,["PK id BIGSERIAL","email VARCHAR(150) UNIQUE","password_hash VARCHAR(255)","full_name VARCHAR(150)","role ADMIN | CONTRACTOR |","  ENGINEER | PROJECT_MANAGER","company VARCHAR(150)","active BOOLEAN","created_at TIMESTAMPTZ"],"users (8 seed rows)",fc="#EAF6F4")
+b_pkg = box(ax,5.8,11.5,4.6,["PK id BIGSERIAL","code VARCHAR(20) UNIQUE","name VARCHAR(200)","start_chainage_m INT","end_chainage_m INT","active BOOLEAN","created_at TIMESTAMPTZ"],"packages (3)")
+b_lay = box(ax,11.3,11.5,4.4,["PK id BIGSERIAL","name VARCHAR(50)","code VARCHAR(10) UNIQUE","order_index INT UNIQUE","","Embankment(0) Subgrade(1)","GSB(2) WMM(3) DBM(4) BC(5)"],"layers (6)")
+b_pa = box(ax,0.3,7.9,4.6,["PK id BIGSERIAL","FK package_id -> packages","FK user_id -> users","assignment_role","  CONTRACTOR | ENGINEER","UNIQUE (package, user, role)"],"package_assignments")
+b_rfi = box(ax,5.8,7.9,4.6,["PK id BIGSERIAL","rfi_number VARCHAR(60) UNIQUE","FK package_id, layer_id","sequence_no INT, revision INT","status DRAFT..PARTLY_APPROVED","start/end_chainage_m INT","FK created_by_id -> users","FK assigned_engineer_id -> users","version BIGINT (optimistic lock)"],"rfis (22)",fc="#FFF7E6")
+b_insp = box(ax,11.3,7.9,4.4,["PK id BIGSERIAL","FK rfi_id -> rfis","FK inspector_id -> users","inspected_at TIMESTAMPTZ","result VARCHAR(20)","remarks VARCHAR(1000)"],"inspections (15)")
+b_app = box(ax,0.3,4.3,4.6,["PK id BIGSERIAL","FK rfi_id -> rfis","FK package_id, layer_id","start/end_chainage_m INT","FK approved_by_id -> users","approved_at TIMESTAMPTZ"],"approved_segments (12)")
+b_rej = box(ax,5.8,4.3,4.6,["PK id BIGSERIAL","FK rfi_id -> rfis","FK package_id, layer_id","start/end_chainage_m INT","reason VARCHAR(1000)","rejected_at TIMESTAMPTZ"],"rejected_segments (3)")
+b_plan = box(ax,11.3,4.3,4.4,["PK id BIGSERIAL","FK package_id, layer_id","month VARCHAR(7) YYYY-MM","planned_cumulative_km FLOAT","FK created_by_id -> users","UNIQUE (package, layer, month)"],"progress_plans (16)")
+b_aud = box(ax,4.4,1.80,7.2,["PK id  |  FK user_id -> users  |  action VARCHAR(60)","entity_type, entity_id  |  old_value / new_value  |  timestamp"],"audit_logs (8)",fc="#EEF2FF")
+ax.text(8,0.15,"RFI numbers: PKG-1/GSB/0042/R1  (package / layer / sequence / revision).  One RFI row per revision; resubmit creates R+1.",ha="center",va="center",fontsize=8.5,color=MUT)
+arrow(ax,(2.6,b_users),(2.6,7.9),"1:N")
+arrow(ax,(8.1,b_pkg),(8.1,7.9),"1:N")
+arrow(ax,(13.5,b_lay),(13.5,7.9),"1:N")
+arrow(ax,(10.4,6.6),(11.3,6.6),"1:N")
+arrow(ax,(5.8,6.6),(4.9,6.6),"1:N")
+arrow(ax,(8.1,b_rfi),(8.1,4.3),"1:N")
+arrow(ax,(10.4,3.0),(11.3,3.0),"1:N")
+arrow(ax,(2.6,b_pa),(2.6,4.3),"")
+# audit_logs stands alone (logs every entity; FK only to users)
+plt.tight_layout()
+plt.savefig("/home/hatch/workspace/goals/assignment-4-roadflow-rfi-system-build-and-deliverables/roadflow/docs/er-diagram.png",dpi=200,bbox_inches="tight",facecolor=BG)
+plt.close()
+
+# ---------- Architecture ----------
+fig,ax=plt.subplots(figsize=(16,10))
+ax.set_xlim(0,16); ax.set_ylim(0,10); ax.axis("off")
+fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+ax.text(8,9.6,"RoadFlow — System Architecture",ha="center",va="center",fontsize=15,weight="bold",color=NAVY)
+ax.text(8,9.2,"React SPA  ->  Spring Boot REST API (JWT)  ->  PostgreSQL 16 (Flyway V1+V2). Docker: one command.",ha="center",va="center",fontsize=9.5,color=MUT)
+def panel(ax,x,y,w,h,title,fc="white"):
+    ax.add_patch(FancyBboxPatch((x,y),w,h,boxstyle="round,pad=0.03,rounding_size=0.08",fc=fc,ec=LINE,lw=1.3))
+    ax.text(x+w/2,y+h-0.3,title,ha="center",va="center",fontsize=10.5,weight="bold",color=NAVY)
+def item(ax,x,y,txt,fs=8.6):
+    ax.text(x,y,txt,ha="left",va="center",fontsize=fs,color=INK)
+panel(ax,0.4,5.6,4.4,2.9,"USER  (browser)",fc="#EAF6F4")
+item(ax,0.7,7.95,"• Roles: ADMIN / PROJECT_MANAGER")
+item(ax,0.7,7.55,"   ENGINEER / CONTRACTOR")
+item(ax,0.7,7.15,"• Login + demo-account buttons")
+item(ax,0.7,6.75,"• Dashboards, RFI list/detail,")
+item(ax,0.7,6.35,"   strip view, planned-vs-actual,")
+item(ax,0.7,5.95,"   reports, packages, admin")
+panel(ax,5.8,5.6,4.4,2.9,"FRONTEND — React + Vite (JS)",fc="#EAF6F4")
+item(ax,6.1,7.95,"• React Router 6 (13 routes)")
+item(ax,6.1,7.55,"• Tailwind CSS, Recharts, Axios")
+item(ax,6.1,7.15,"• JWT in localStorage;")
+item(ax,6.1,6.75,"   401 -> redirect to login")
+item(ax,6.1,6.35,"• Chainage utils (km+m parse)")
+item(ax,6.1,5.95,"• Dev :5173  •  Docker nginx :3000")
+panel(ax,11.2,5.6,4.4,2.9,"BACKEND — Spring Boot 3.3.5",fc="#FFF7E6")
+item(ax,11.5,7.95,"• Java 21, no Lombok")
+item(ax,11.5,7.55,"• controller -> service -> repo")
+item(ax,11.5,7.15,"• JWT security (jjwt 0.12.6),")
+item(ax,11.5,6.75,"   @PreAuthorize role checks")
+item(ax,11.5,6.35,"• ChainageService / RfiService /")
+item(ax,11.5,5.95,"   ProgressService / ReportService")
+arrow(ax,(4.8,7.05),(5.8,7.05),"HTTP")
+arrow(ax,(10.2,7.05),(11.2,7.05),"REST / JSON")
+panel(ax,5.8,1.6,4.4,3.3,"DATABASE — PostgreSQL 16",fc="#EEF2FF")
+item(ax,6.1,4.45,"• 10 tables (Flyway V1 schema)")
+item(ax,6.1,4.05,"• V2 seed: 8 users, 3 packages,")
+item(ax,6.1,3.65,"   6 layers, 22 RFIs, 12 approved")
+item(ax,6.1,3.25,"   segments, 15 inspections,")
+item(ax,6.1,2.85,"   16 plans, 8 audit rows")
+item(ax,6.1,2.45,"• JDBC :5432  •  pgdata volume")
+item(ax,6.1,2.05,"• Optimistic lock (@Version on RFI)")
+panel(ax,0.4,1.6,4.4,3.3,"SERVICES (inside backend)",fc="white")
+item(ax,0.7,4.45,"• ChainageService — layer gate,")
+item(ax,0.7,4.05,"   overlap, union merge (pure fns)")
+item(ax,0.7,3.65,"• RfiService — state machine,")
+item(ax,0.7,3.25,"   partial approve, resubmit R+1")
+item(ax,0.7,2.85,"• ProgressService — union km,")
+item(ax,0.7,2.45,"   planned-vs-actual, delay days")
+item(ax,0.7,2.05,"• ReportService — stuck >30 d,")
+item(ax,0.7,1.75,"   overdue >48 h; AuditService")
+panel(ax,11.2,1.6,4.4,3.3,"DEPLOYMENT — Docker",fc="white")
+item(ax,11.5,4.45,"• docker compose up --build")
+item(ax,11.5,4.05,"• db: postgres:16-alpine")
+item(ax,11.5,3.65,"   (pg_isready healthcheck)")
+item(ax,11.5,3.25,"• backend: multi-stage Maven")
+item(ax,11.5,2.85,"   -> temurin:21-jre, :8080")
+item(ax,11.5,2.45,"• frontend: node:20 build ->")
+item(ax,11.5,2.05,"   nginx:1.27-alpine, :3000")
+item(ax,11.5,1.75,"   /api -> backend:8080")
+arrow(ax,(13.4,5.6),(13.4,4.95),"JDBC",color=TEAL)
+ax.text(8,1.15,"Swagger / OpenAPI: http://localhost:8080/swagger-ui.html   •   Envelope: { success, data, message }   •   Errors: 409 conflict, 403 forbidden, 401 unauthenticated",ha="center",va="center",fontsize=8.5,color=MUT)
+ax.text(8,0.75,"NOT verified live in this sandbox: HTTP end-to-end + docker compose up (see README Known limitations). Verified: 41/41 unit tests, Flyway SQL on real PostgreSQL 16, frontend build.",ha="center",va="center",fontsize=8.5,color="#B45309")
+plt.tight_layout()
+plt.savefig("/home/hatch/workspace/goals/assignment-4-roadflow-rfi-system-build-and-deliverables/roadflow/docs/architecture-diagram.png",dpi=200,bbox_inches="tight",facecolor=BG)
+plt.close()
+print("done")

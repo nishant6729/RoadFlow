@@ -1,0 +1,72 @@
+# RoadFlow — one-command local stack (Windows Docker Desktop / macOS / Linux)
+#
+#   docker compose up --build
+#
+#   Frontend: http://localhost:4000   (login: admin@roadflow.in / RoadFlow@123)
+#   Backend:  http://localhost:8081   (Swagger: http://localhost:8081/swagger-ui.html)
+#   Postgres: localhost:5432 (db/user roadflow, password roadflow)
+#
+# Host ports are 4000/8081 (not 3000/8080) because those are commonly taken
+# on a dev machine by other projects. If 4000 or 8081 is taken on your
+# machine, change just the left-hand number in the ports: mapping below
+# (e.g. "5173:80") — the backend CORS policy allows any localhost port,
+# so any host port works.
+#
+# Flyway runs automatically when the backend starts: V1 creates the schema,
+# V2 loads the seed data (8 demo users, 3 packages, 22 RFIs incl. the
+# PKG-1 panel scenario). First boot takes a few minutes (Maven + npm builds).
+# Stop with: docker compose down        (add -v to wipe the database)
+#
+# SECURITY: the JWT secret below is a DEV placeholder. Set a long random
+# value (e.g. JWT_SECRET in a local .env file) before any shared deployment.
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: roadflow-db
+    environment:
+      POSTGRES_USER: roadflow
+      POSTGRES_PASSWORD: roadflow
+      POSTGRES_DB: roadflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roadflow -d roadflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: roadflow-backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/roadflow?sslmode=disable
+      SPRING_DATASOURCE_USERNAME: roadflow
+      SPRING_DATASOURCE_PASSWORD: roadflow
+      JWT_SECRET: ${JWT_SECRET:-roadflow-dev-secret-change-me-before-sharing}
+      PORT: "8080"
+      # v1.2 email (optional — leave unset to run without SMTP; see .env.example)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:4000}
+    ports:
+      - "8081:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    container_name: roadflow-frontend
+    ports:
+      - "4000:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
